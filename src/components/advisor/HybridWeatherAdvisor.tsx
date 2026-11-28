@@ -64,7 +64,10 @@ const BRAND_GLASS_GREEN =
   "bg-brand-green/65 text-white shadow-[0_8px_24px_rgba(13,144,59,0.28),inset_0_1px_0_rgba(255,255,255,0.28)] backdrop-blur-xl";
 
 const LISTENER_RESTART_DELAY_MS = 300;
+const FAST_LISTENER_RESTART_DELAY_MS = 80;
+const POST_REPLY_LISTEN_DELAY_MS = 60;
 const MAX_LISTENER_RESTARTS_PER_REPLY = 10;
+const MAX_EMPTY_LISTEN_RETRIES = 2;
 const QUICK_LISTENER_END_MS = 1000;
 const REPLY_ECHO_TAIL_MS = 2400;
 
@@ -145,7 +148,12 @@ export function HybridWeatherAdvisor({
   /** Number of the newest listener. Callbacks from an older, replaced
       listener are ignored, so they can never restart the microphone. */
   const listenerSeqRef = useRef(0);
-  /** Empty listens in a row during a hands free conversation. One retry is
+  /** Tracks whether the active listener absorbed any speech (including speaker
+      echo) and whether a real human barge in has begun, so playback end can
+      rotate off an echo-polluted buffer without interrupting an active user. */
+  const listenerHeardAnythingRef = useRef(false);
+  const listenerHasHumanBargeInRef = useRef(false);
+  /** Empty listens in a row during a hands free conversation. Two retries are
       allowed, so a short word cut off by the listener restarting is asked
       for again instead of ending the conversation without a sign. */
   const emptyListenRetriesRef = useRef(0);
@@ -186,6 +194,8 @@ export function HybridWeatherAdvisor({
 
   const silenceActiveVoiceIO = useCallback(() => {
     listenerSeqRef.current += 1;
+    listenerHeardAnythingRef.current = false;
+    listenerHasHumanBargeInRef.current = false;
     spokenReplySeqRef.current += 1;
     if (handsFreeTimerRef.current !== null) {
       window.clearTimeout(handsFreeTimerRef.current);
@@ -847,8 +857,19 @@ export function HybridWeatherAdvisor({
                   void runBriefingRef.current?.(heldQuestion);
                   return;
                 }
-                // The listener that ran during the reply simply keeps going.
-                if (voiceHandleRef.current) return;
+                if (voiceHandleRef.current) {
+                  // Keep an unpolluted warm listener (e.g. headphones) or an active
+                  // human barge-in running with zero gap; otherwise rotate off the
+                  // echo-polluted duringReply buffer immediately so a spoken "one"
+                  // or "two" right after the reply is never glued onto stale echo.
+                  if (!listenerHeardAnythingRef.current || listenerHasHumanBargeInRef.current) {
+                    return;
+                  }
+                  if (shouldContinueHandsFree && handsFreeSessionRef.current) {
+                    startVoiceSessionRef.current?.({ autoHandsFree: true });
+                  }
+                  return;
+                }
                 if (shouldContinueHandsFree && handsFreeSessionRef.current) {
                   if (handsFreeTimerRef.current !== null) {
                     window.clearTimeout(handsFreeTimerRef.current);
@@ -858,7 +879,7 @@ export function HybridWeatherAdvisor({
                     if (handsFreeSessionRef.current) {
                       startVoiceSessionRef.current?.({ autoHandsFree: true });
                     }
-                  }, 350);
+                  }, POST_REPLY_LISTEN_DELAY_MS);
                 }
               },
             });
@@ -980,6 +1001,8 @@ export function HybridWeatherAdvisor({
       let pausedUntilReplyEnds = false;
       const startedAt = Date.now();
       const seq = ++listenerSeqRef.current;
+      listenerHeardAnythingRef.current = false;
+      listenerHasHumanBargeInRef.current = false;
       const isCurrent = () => seq === listenerSeqRef.current;
       const activeChoices = () =>
         latestFollowUpsRef.current.length > 0
@@ -1010,6 +1033,7 @@ export function HybridWeatherAdvisor({
       const commitTurn = () => {
         if (turnCommitted) return;
         turnCommitted = true;
+        listenerHasHumanBargeInRef.current = true;
         pendingQuestionRef.current = null;
         silencePlaybackForBargeIn();
       };
@@ -1019,12 +1043,12 @@ export function HybridWeatherAdvisor({
         const trimmed = text.trim();
         if (!trimmed) return "";
         if (duringReply) {
+          const isRealPlaceCutIn =
+            trimmed.split(/\s+/).length <= 3 &&
+            !isEchoOfSpokenReply(trimmed, duringReply) &&
+            resolveReferencedUgandaLocation(trimmed) !== null;
+          if (isRealPlaceCutIn) return trimmed;
           if (replyPlayingRef.current || silencedReplyEarly) {
-            const isRealPlaceCutIn =
-              trimmed.split(/\s+/).length <= 3 &&
-              !isEchoOfSpokenReply(trimmed, duringReply) &&
-              resolveReferencedUgandaLocation(trimmed) !== null;
-            if (isRealPlaceCutIn) return trimmed;
             return extractHumanBargeInFromTranscript({
               transcript: trimmed,
               spokenReply: duringReply,
@@ -1053,13 +1077,15 @@ export function HybridWeatherAdvisor({
           Date.now() - replyEndedAtRef.current < REPLY_ECHO_TAIL_MS
         ) {
           if (isCutIn(trimmed) || matchesExactChoiceText(trimmed)) return trimmed;
+          const extracted = extractHumanBargeInFromTranscript({
+            transcript: trimmed,
+            spokenReply: lastSpokenReplyRef.current,
+            followUps: activeChoices(),
+            isFinal: true,
+          });
+          if (extracted !== null) return extracted;
           if (isEchoOfSpokenReply(trimmed, lastSpokenReplyRef.current)) {
-            return extractHumanBargeInFromTranscript({
-              transcript: trimmed,
-              spokenReply: lastSpokenReplyRef.current,
-              followUps: activeChoices(),
-              isFinal: true,
-            });
+            return null;
           }
         }
         return trimmed;
@@ -1094,6 +1120,7 @@ export function HybridWeatherAdvisor({
           if (!isCurrent()) return;
           if (text.trim()) {
             heardAnything = true;
+            listenerHeardAnythingRef.current = true;
             if (!sawInterim) {
               sawInterim = true;
               utteranceStartedNearReply = inReplySilenceGrace();
@@ -1109,6 +1136,7 @@ export function HybridWeatherAdvisor({
             if (!interimBargeIn) {
               return;
             }
+            listenerHasHumanBargeInRef.current = true;
             silencePlaybackForBargeIn();
             setQuestion(interimBargeIn.slice(0, 240));
             return;
@@ -1127,7 +1155,10 @@ export function HybridWeatherAdvisor({
           if (!isCurrent()) return;
           const rawCleaned = text.trim().slice(0, 240);
           setQuestion("");
-          if (rawCleaned) heardAnything = true;
+          if (rawCleaned) {
+            heardAnything = true;
+            listenerHeardAnythingRef.current = true;
+          }
           const resolvedHumanText = resolveFinalHumanUtterance(rawCleaned);
           if (resolvedHumanText === null) {
             // Ignored speaker echo; if this was an autoHandsFree post-reply listener,
@@ -1141,7 +1172,7 @@ export function HybridWeatherAdvisor({
                 if (handsFreeSessionRef.current && !isBusyRef.current) {
                   startVoiceSessionRef.current?.({ autoHandsFree: true });
                 }
-              }, LISTENER_RESTART_DELAY_MS);
+              }, FAST_LISTENER_RESTART_DELAY_MS);
             }
             return;
           }
@@ -1220,7 +1251,7 @@ export function HybridWeatherAdvisor({
           if (
             code === "empty_transcript" &&
             handsFreeSessionRef.current &&
-            emptyListenRetriesRef.current < 1
+            emptyListenRetriesRef.current < MAX_EMPTY_LISTEN_RETRIES
           ) {
             emptyListenRetriesRef.current += 1;
             const retryReplySeq = ++spokenReplySeqRef.current;
@@ -1275,6 +1306,9 @@ export function HybridWeatherAdvisor({
             return;
           }
           if (endedAtOnce) listenerRestartsRef.current += 1;
+          const restartDelayMs = endedAtOnce
+            ? LISTENER_RESTART_DELAY_MS
+            : FAST_LISTENER_RESTART_DELAY_MS;
           if (handsFreeTimerRef.current !== null) window.clearTimeout(handsFreeTimerRef.current);
           handsFreeTimerRef.current = window.setTimeout(() => {
             handsFreeTimerRef.current = null;
@@ -1283,7 +1317,7 @@ export function HybridWeatherAdvisor({
             startVoiceSessionRef.current?.(
               replyPlayingRef.current ? { duringReply } : { autoHandsFree: true },
             );
-          }, LISTENER_RESTART_DELAY_MS);
+          }, restartDelayMs);
         },
       });
       voiceHandleRef.current = handle;
@@ -1411,7 +1445,7 @@ export function HybridWeatherAdvisor({
                   <div
                     data-testid="advisor-runtime-inspector"
                     data-no-narrate
-                    className="absolute left-0 top-full z-40 mt-1.5 w-44 rounded-[18px] border border-white/[0.14] bg-[rgba(14,20,34,0.97)] p-1.5 shadow-[0_18px_40px_-6px_rgba(0,0,0,0.72),0_4px_12px_-2px_rgba(0,0,0,0.45)] backdrop-blur-[32px] backdrop-saturate-[200%]"
+                    className="absolute left-0 top-full z-40 mt-1.5 w-max min-w-[148px] max-w-[min(260px,calc(100vw-2rem))] rounded-[18px] border border-white/[0.14] bg-[rgba(14,20,34,0.97)] p-1.5 shadow-[0_18px_40px_-6px_rgba(0,0,0,0.72),0_4px_12px_-2px_rgba(0,0,0,0.45)] backdrop-blur-[32px] backdrop-saturate-[200%]"
                   >
                     <button
                       type="button"
@@ -1442,7 +1476,7 @@ export function HybridWeatherAdvisor({
                           </svg>
                         )}
                       </span>
-                      <span className="truncate">{copy.modeOnline}</span>
+                      <span className="truncate whitespace-nowrap">{copy.modeOnline}</span>
                     </button>
 
                     <button
@@ -1474,7 +1508,7 @@ export function HybridWeatherAdvisor({
                           </svg>
                         )}
                       </span>
-                      <span className="truncate">{copy.modeOffline}</span>
+                      <span className="truncate whitespace-nowrap">{copy.modeOffline}</span>
                     </button>
                   </div>
                 )}

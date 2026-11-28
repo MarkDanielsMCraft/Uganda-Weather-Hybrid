@@ -165,7 +165,7 @@ Between November 11 and 30, 2026, I built
 - the photo checks and the live camera,
 - the low data page, SMS and WhatsApp sharing, the large text and high contrast switches, and community safety warnings (sun protection for people with albinism, livestock heat and water in Karamoja, and landslide watch on mountain slopes),
 - layouts checked from tiny feature phone screens to desktop,
-- and 773 automated unit tests plus 41 browser tests.
+- and 774 automated unit tests plus 43 browser tests.
 
 ## Try it offline
 
