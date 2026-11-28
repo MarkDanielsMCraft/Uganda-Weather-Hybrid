@@ -2618,7 +2618,19 @@ export function speakAdvisorReply({
       } catch {
         clearFirstAudioTimer();
         const hadStarted = pcmSession.hasStartedPlayback();
-        pcmSession.abort();
+        if (hadStarted) {
+          // Part of the reply already reached the speaker. Play out the
+          // buffered audio instead of cutting it off mid sentence. The
+          // partial clip is deliberately never cached: an incomplete clip
+          // must never replay later as if it were the whole reply.
+          try {
+            await pcmSession.finish();
+          } catch {
+            pcmSession.abort();
+          }
+        } else {
+          pcmSession.abort();
+        }
         if (generation !== speakGeneration) return;
         controller.abort();
         releaseActiveAudio();
@@ -2629,15 +2641,19 @@ export function speakAdvisorReply({
             // Ignore cancel errors
           }
         }
-        const fellBack =
-          !hadStarted && canFallbackToBrowser
-            ? speakWithBrowserVoice({
-                text: cleaned,
-                language,
-                generation,
-                onEnd: notifyFinished,
-              })
-            : false;
+        if (hadStarted) {
+          console.warn("[voice] partial reply played out after the stream broke");
+          notifyFinished();
+          return;
+        }
+        const fellBack = canFallbackToBrowser
+          ? speakWithBrowserVoice({
+              text: cleaned,
+              language,
+              generation,
+              onEnd: notifyFinished,
+            })
+          : false;
         if (fellBack) {
           onStateChange?.("playing");
         } else {

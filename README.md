@@ -44,7 +44,7 @@ An app that only works online, only in English, and only on expensive phones sto
 - **It never leaves you with an error.** If the cloud AI is busy or fails, you still get the same forecast summary instead of an error message.
 - **It speaks Luganda and English.** Luganda questions go to Gemini in the cloud, because Gemini Nano only writes English.
 - **It reads answers aloud.** One tap reads any answer in natural English or Luganda, for people who cannot read.
-- **It gives a clear verdict.** Every answer starts with Go, Caution, or Wait, so deaf and hard of hearing people, and anyone in a hurry, can see the answer at a glance.
+- **It gives a clear verdict.** Every weather answer carries a Go, Caution, or Wait verdict, so deaf and hard of hearing people, and anyone in a hurry, can see the answer at a glance. Greetings and off topic replies carry no verdict.
 - **It checks your photos.** Take a picture of the sky or a field. The app checks the photo is recent and from your area, and strips the hidden location data from it before sending.
 - **It works on basic phones.** A low data `/lite` page works on screens as small as 240 by 320 pixels, with large text and high contrast switches.
 - **It shares by SMS or WhatsApp.** One smartphone owner can forward the forecast to neighbours on basic phones. On phones, an SMS button sends it as one plain text message.
@@ -91,7 +91,7 @@ flowchart LR
   First --> Server["Server checks the numbers and keeps a 10 minute copy"]
   Second --> Server
   Third --> Server
-  Third -->|"All three down"| Saved["Recent saved copy up to 24 hours old"]
+  Third -->|"All three down"| Saved["Recent saved copy, shown marked as saved earlier"]
   Saved --> Screen["Shown on screen and saved on this device for offline use"]
   Server --> Screen
 ```
@@ -165,7 +165,7 @@ Between November 11 and 30, 2026, I built
 - the photo checks and the live camera,
 - the low data page, SMS and WhatsApp sharing, the large text and high contrast switches, and community safety warnings (sun protection for people with albinism, livestock heat and water in Karamoja, and landslide watch on mountain slopes),
 - layouts checked from tiny feature phone screens to desktop,
-- and 774 automated unit tests plus 43 browser tests.
+- and 779 automated unit tests plus 43 browser tests.
 
 ## Try it offline
 

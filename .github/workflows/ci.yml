@@ -20,7 +20,7 @@ jobs:
           echo "Source branch: $SOURCE"
 
           if [ "$TARGET" = "main" ]; then
-            if [ "$SOURCE" != "staging" ] && [[ "$SOURCE" != hotfix/* ]] && [ "$SOURCE" != "feat/launch-splash-map" ]; then
+            if [ "$SOURCE" != "staging" ] && [[ "$SOURCE" != hotfix/* ]]; then
               echo "Branch policy violation: Merges into 'main' must originate from 'staging' (or 'hotfix/*'). Received: '$SOURCE'."
               exit 1
             fi
