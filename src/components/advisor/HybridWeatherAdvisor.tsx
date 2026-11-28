@@ -822,10 +822,17 @@ export function HybridWeatherAdvisor({
           autoSpeakNextRef.current = false;
           handsFreeSessionRef.current = false;
         } else if (autoSpeakNextRef.current || voiceMode) {
-          const shouldContinueHandsFree =
-            handsFreeSessionRef.current && supportsHandsFreeVoice(uiLanguage);
           autoSpeakNextRef.current = false;
           if (voiceOutputReady && outcome.data.text) {
+            // A reply that is about to be read aloud is a spoken conversation
+            // even when the question was typed: without this the mic never
+            // opens and spoken follow-ups ("one", "stop") or barge-ins hear
+            // nothing. Tap-to-talk languages resolve to false and stay silent.
+            if (!handsFreeSessionRef.current) {
+              handsFreeSessionRef.current = supportsHandsFreeVoice(uiLanguage);
+            }
+            const shouldContinueHandsFree =
+              handsFreeSessionRef.current && supportsHandsFreeVoice(uiLanguage);
             const spokenTurnText = buildSpokenAdvisorTurnText(
               outcome.data.text,
               nextFollowUps,
