@@ -66,11 +66,13 @@ describe("advisor-guard", () => {
   it("enforces cooldown and per-minute burst rate limits", () => {
     const t0 = 1_700_000_000_000;
     expect(checkAndRecordAdvisorRateLimit(t0).allowed).toBe(true);
-    // Immediate retry within 2s cooldown is blocked
+    // Immediate retry within the 800 ms cooldown is blocked
     expect(checkAndRecordAdvisorRateLimit(t0 + 500).allowed).toBe(false);
+    // A retry after the cooldown passes is recorded
+    expect(checkAndRecordAdvisorRateLimit(t0 + 900).allowed).toBe(true);
 
-    // 7 more spaced 3s apart (total 8 in 60s) succeed
-    for (let i = 1; i <= 7; i++) {
+    // 6 more spaced 3s apart (total 8 in 60s) succeed
+    for (let i = 1; i <= 6; i++) {
       expect(checkAndRecordAdvisorRateLimit(t0 + i * 3_000).allowed).toBe(true);
     }
 

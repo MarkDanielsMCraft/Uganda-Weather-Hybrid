@@ -1020,5 +1020,162 @@ describe("weak Ugandan mobile network voice start-speed safeguards", () => {
         isFinal: true,
       }),
     ).toBe("what about Wakiso tonight");
+
+    // Spoken single-word choices ("one", "two", STT homophone "won") glued onto
+    // speaker echo or spoken just as the speaker continues must extract cleanly,
+    // while reply numbers ("at two" for "at 2 pm"), "say one", and trailing "to" never self-trigger.
+    expect(
+      extractHumanBargeInFromTranscript({
+        transcript: "Next, you can say one for: Will it rain tomorrow in Kampala City, or say stop to end one",
+        spokenReply: eveningReply,
+        followUps,
+        isFinal: true,
+      }),
+    ).toBe("one");
+    expect(
+      extractHumanBargeInFromTranscript({
+        transcript: "end won",
+        spokenReply: eveningReply,
+        followUps,
+        isFinal: true,
+      }),
+    ).toBe("won");
+    expect(
+      extractHumanBargeInFromTranscript({
+        transcript: "tomorrow two",
+        spokenReply: eveningReply,
+        followUps,
+        isFinal: true,
+      }),
+    ).toBe("two");
+    expect(
+      extractHumanBargeInFromTranscript({
+        transcript: "two Temperatures will cool from 26",
+        spokenReply: eveningReply,
+        followUps,
+        isFinal: true,
+      }),
+    ).toBe("two");
+    expect(
+      extractHumanBargeInFromTranscript({
+        transcript: "Next you gun say one",
+        spokenReply: eveningReply,
+        followUps,
+        isFinal: true,
+      }),
+    ).toBeNull();
+    expect(
+      extractHumanBargeInFromTranscript({
+        transcript: "Next you gun say won",
+        spokenReply: eveningReply,
+        followUps,
+        isFinal: true,
+      }),
+    ).toBeNull();
+    expect(
+      extractHumanBargeInFromTranscript({
+        transcript: "good evening for keeping crops out to",
+        spokenReply:
+          "It is a very good evening for outdoor plans or keeping crops out to dry.",
+        followUps,
+        isFinal: true,
+      }),
+    ).toBeNull();
+    expect(
+      extractHumanBargeInFromTranscript({
+        transcript: "rain chances drop at two",
+        spokenReply: "Rain chances drop at 2 pm in Kampala City.",
+        followUps,
+        isFinal: true,
+      }),
+    ).toBeNull();
+  });
+
+  it("rescues short spoken choices from SpeechRecognition alternatives and homophones without altering place names", () => {
+    class MultiAltRecognition {
+      static lastInstance: MultiAltRecognition | null = null;
+      lang = "";
+      continuous = false;
+      interimResults = false;
+      maxAlternatives = 1;
+      onresult: ((e: unknown) => void) | null = null;
+      onerror: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      start = vi.fn();
+      stop = vi.fn();
+      abort = vi.fn();
+      constructor() {
+        MultiAltRecognition.lastInstance = this;
+      }
+    }
+
+    vi.stubGlobal("webkitSpeechRecognition", MultiAltRecognition);
+    const followUps = [
+      "Will it rain tomorrow in Kampala City?",
+      "What are the temperatures for tomorrow?",
+    ];
+
+    for (const spoken of ["won", "one please", "okay one", "question one", "pick 1"]) {
+      expect(resolveHandsFreeVoiceCommand(spoken, followUps)).toMatchObject({
+        kind: "followup",
+        index: 0,
+      });
+    }
+    for (const spoken of ["tu", "two please", "okay two", "question 2", "choose two"]) {
+      expect(resolveHandsFreeVoiceCommand(spoken, followUps)).toMatchObject({
+        kind: "followup",
+        index: 1,
+      });
+    }
+    // Never treat "say one" or "say two" as a choice command because the Advisor speaks those exact words
+    expect(resolveHandsFreeVoiceCommand("say one", followUps)).toEqual({
+      kind: "message",
+      prompt: "say one",
+    });
+    expect(resolveHandsFreeVoiceCommand("say two", followUps)).toEqual({
+      kind: "message",
+      prompt: "say two",
+    });
+
+    // Alternative [1] = "one" rescues confusable top hypothesis [0] = "on"
+    const finals: string[] = [];
+    startVoiceInput({
+      language: "en",
+      onTranscript: vi.fn(),
+      onFinal: (t) => finals.push(t),
+    });
+    expect(MultiAltRecognition.lastInstance?.maxAlternatives).toBe(5);
+    MultiAltRecognition.lastInstance?.onresult?.({
+      results: [
+        {
+          isFinal: true,
+          length: 3,
+          0: { transcript: "on" },
+          1: { transcript: "one" },
+          2: { transcript: "own" },
+        },
+      ],
+    });
+    MultiAltRecognition.lastInstance?.onend?.();
+    expect(finals).toEqual(["one"]);
+
+    // Ugandan place queries like "Waukesha" or "Gulu" must never be overwritten by noisy alternatives
+    startVoiceInput({
+      language: "en",
+      onTranscript: vi.fn(),
+      onFinal: (t) => finals.push(t),
+    });
+    MultiAltRecognition.lastInstance?.onresult?.({
+      results: [
+        {
+          isFinal: true,
+          length: 2,
+          0: { transcript: "Gulu" },
+          1: { transcript: "two" },
+        },
+      ],
+    });
+    MultiAltRecognition.lastInstance?.onend?.();
+    expect(finals).toEqual(["one", "Gulu"]);
   });
 });
