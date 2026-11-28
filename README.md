@@ -76,7 +76,7 @@ flowchart LR
   OnDeviceOn -->|"Fails"| Cloud
   CloudNeed -->|"Yes"| Cloud
   Cloud -->|"Busy or fails"| Summary
-  OnDeviceOff --> Answer["Clear answer with Go, Caution, or Wait, read aloud, ready to share"]
+  OnDeviceOff --> Answer["Clear answer with a safety verdict for weather questions, read aloud, ready to share"]
   OnDeviceOn --> Answer
   Cloud --> Answer
   Summary --> Answer
