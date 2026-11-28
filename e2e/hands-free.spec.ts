@@ -123,6 +123,12 @@ test.beforeEach(async ({ page }) => {
       (live as unknown as FakeRecognition).finish();
       return true;
     };
+    w.__hearInterimOnly = (interim: string) => {
+      const live = [...listeners].reverse().find((l) => !l.ended);
+      if (!live) return false;
+      live.onresult?.({ results: [{ isFinal: false, 0: { transcript: interim } }] });
+      return true;
+    };
     w.__fail = (code: string) => {
       const live = [...listeners].reverse().find((l) => !l.ended) as unknown as FakeRecognition | undefined;
       if (!live) return false;
@@ -173,6 +179,7 @@ test("hands free voice hears 'two' said over the reply and ignores its own voice
 type VoiceWindow = {
   __say: (text: string) => boolean;
   __sayInterim: (interim: string, full: string) => boolean;
+  __hearInterimOnly: (interim: string) => boolean;
   __fail: (code: string) => boolean;
   __voiceLog: () => { spoken: string[]; cancelled: number; starts: number; micOpens: number; listening: boolean };
   __instantEnd?: boolean;
@@ -379,4 +386,51 @@ test("mid-word speaker echo stems never self-submit, while echo-glued human barg
   await expect(page.getByTestId("advisor-user-message").last()).toHaveText("what about Waukesha");
   await expect(page.getByText(/Did you mean Wakiso\?/i).last()).toBeVisible({ timeout: 15_000 });
 });
+
+test("spoken 'one' glued onto speaker echo selects the first follow-up instead of being ignored", async ({ page }) => {
+  await startVoiceAnswer(page);
+  const bubbles = await page.getByTestId("advisor-user-message").count();
+  const cancelsBefore = (await voiceLog(page)).cancelled;
+  const firstSentence = (await voiceLog(page)).spoken[0]!;
+
+  // Simulate Chrome SpeechRecognition buffering speaker words and appending the user's "one"
+  await page.evaluate(
+    (echoPrefix) => (window as never as VoiceWindow).__say(`${echoPrefix} one`),
+    firstSentence,
+  );
+  await expect.poll(async () => (await voiceLog(page)).cancelled).toBeGreaterThan(cancelsBefore);
+  await expect(page.getByTestId("advisor-user-message")).toHaveCount(bubbles + 1, { timeout: 10_000 });
+  await expect(page.getByTestId("advisor-user-message").last()).not.toHaveText(/^one$/i);
+});
+
+test("spoken 'one' right after a reply finishes rotates off echo-polluted listener and asks choice one", async ({ page }) => {
+  // Use fast 450ms sentences so the reply finishes naturally and triggers post-reply handoff.
+  await page.addInitScript(() => {
+    (window as unknown as { __sentenceMs?: number }).__sentenceMs = 450;
+  });
+  await startVoiceAnswer(page);
+  const bubbles = await page.getByTestId("advisor-user-message").count();
+  const firstSentence = (await voiceLog(page)).spoken[0]!;
+  const startsDuringReply = (await voiceLog(page)).starts;
+
+  // Pollute the live duringReply listener with unfinalized interim speaker echo,
+  // then let playback finish naturally so onEnd must rotate to a clean listener.
+  await page.evaluate(
+    (echoText) => (window as never as VoiceWindow).__hearInterimOnly(echoText),
+    firstSentence,
+  );
+  await expect.poll(
+    () => page.evaluate(() => window.speechSynthesis.speaking),
+    { timeout: 10_000 },
+  ).toBe(false);
+  await expect.poll(async () => (await voiceLog(page)).starts, { timeout: 5_000 }).toBeGreaterThan(
+    startsDuringReply,
+  );
+  await expect.poll(async () => (await voiceLog(page)).listening, { timeout: 5_000 }).toBe(true);
+
+  await say(page, "won");
+  await expect(page.getByTestId("advisor-user-message")).toHaveCount(bubbles + 1, { timeout: 10_000 });
+  await expect(page.getByTestId("advisor-user-message").last()).not.toHaveText(/^won$/i);
+});
+
 

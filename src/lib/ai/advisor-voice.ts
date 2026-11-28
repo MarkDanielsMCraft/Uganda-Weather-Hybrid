@@ -167,7 +167,8 @@ interface SpeechRecognitionAlternativeLike {
 
 interface SpeechRecognitionResultLike {
   isFinal?: boolean;
-  0?: SpeechRecognitionAlternativeLike;
+  length?: number;
+  [index: number]: SpeechRecognitionAlternativeLike | undefined;
 }
 
 interface SpeechRecognitionEventLike {
@@ -825,7 +826,7 @@ export function startVoiceInput({
   recognition.lang = "en-UG";
   recognition.continuous = false;
   recognition.interimResults = true;
-  recognition.maxAlternatives = 1;
+  recognition.maxAlternatives = 5;
 
   let finalText = "";
   let aborted = false;
@@ -861,9 +862,10 @@ export function startVoiceInput({
     if (!results) return;
     let combined = "";
     let hasFinal = false;
+    const isSingleResult = results.length === 1;
     for (let i = 0; i < results.length; i += 1) {
       const item = results[i];
-      const part = item?.[0]?.transcript?.trim() ?? "";
+      const part = pickBestRecognitionTranscript(item, isSingleResult);
       if (part) {
         combined = combined ? `${combined} ${part}` : part;
       }
@@ -1459,13 +1461,55 @@ const STOP_VOICE_SESSION_RE =
   /^(stop|terminate|end|exit|cancel|quit|goodbye|bye|stop\s+talking|stop\s+listening|end\s+conversation|that\s+is\s+all|that's\s+all|nothing\s+else|no\s+more|thank\s+you\s+stop|thanks\s+stop|no\s+thank\s+you|no\s+thanks|lekera\s+awo|komya\s+awo|kimala|mala|lekera|siriikirira|weeraba|weebale\s+lekera\s+awo)$/i;
 
 const CHOICE_ONE_RE =
-  /^(1|one|number\s+one|number\s+1|option\s+one|option\s+1|first|the\s+first(\s+one)?|first\s+one|first\s+question|choice\s+one|choice\s+1|emu|namba\s+emu|ekisooka|ekibuuzo\s+ekisooka)$/i;
+  /^(1|one|won|wan|(option|number|choice|question)\s+(one|1|first)|(pick|choose)\s+(option\s+|number\s+|choice\s+|question\s+)?(one|1|first)|first|the\s+first(\s+one|\s+question)?|first\s+(one|question)|(please|okay|ok|yes)\s+(option\s+|number\s+|choice\s+|question\s+)?(1|one|first)|((option|number|choice|question)\s+)?(1|one|first)\s+please|emu|namba\s+emu|ekisooka|ekibuuzo\s+ekisooka)$/i;
 
 const CHOICE_TWO_RE =
-  /^(2|two|to|too|number\s+two|number\s+2|option\s+two|option\s+2|second|the\s+second(\s+one)?|second\s+one|second\s+question|choice\s+two|choice\s+2|bbiri|namba\s+bbiri|ekyokubiri|ekibuuzo\s+ekyokubiri)$/i;
+  /^(2|two|to|too|tu|(option|number|choice|question)\s+(two|2|second)|(pick|choose)\s+(option\s+|number\s+|choice\s+|question\s+)?(two|2|second)|second|the\s+second(\s+one|\s+question)?|second\s+(one|question)|(please|okay|ok|yes)\s+(option\s+|number\s+|choice\s+|question\s+)?(2|two|second)|((option|number|choice|question)\s+)?(2|two|second)\s+please|bbiri|namba\s+bbiri|ekyokubiri|ekibuuzo\s+ekyokubiri)$/i;
 
 const CHOICE_THREE_RE =
-  /^(3|three|number\s+three|number\s+3|option\s+three|option\s+3|third|the\s+third(\s+one)?|third\s+one|third\s+question|choice\s+three|choice\s+3|ssatu|namba\s+ssatu|ekyokusatu|ekibuuzo\s+ekyokusatu)$/i;
+  /^(3|three|(option|number|choice|question)\s+(three|3|third)|(pick|choose)\s+(option\s+|number\s+|choice\s+|question\s+)?(three|3|third)|third|the\s+third(\s+one|\s+question)?|third\s+(one|question)|(please|okay|ok|yes)\s+(option\s+|number\s+|choice\s+|question\s+)?(3|three|third)|((option|number|choice|question)\s+)?(3|three|third)\s+please|ssatu|namba\s+ssatu|ekyokusatu|ekibuuzo\s+ekyokusatu)$/i;
+
+const CONFUSABLE_SHORT_CHOICE_PRIMARY_RE =
+  /^(to|too|on|an|once|want|do|true|through|threw|tree|free|fore|for|(option|number|choice|question)\s+(on|an|once|want|to|too|do|true|tree|free|fore|for))$/i;
+
+const UNAMBIGUOUS_ECHO_CHOICE_RE =
+  /^(1|2|3|one|won|wan|two|tu|three|first|second|third|emu|bbiri|ssatu|(option|number|choice|question)\s+(one|1|first|two|2|second|three|3|third)|(pick|choose)\s+(option\s+|number\s+|choice\s+|question\s+)?(one|1|first|two|2|second|three|3|third)|the\s+(first|second|third)(\s+one|\s+question)?|(first|second|third)\s+(one|question)|(please|okay|ok|yes)\s+(option\s+|number\s+|choice\s+|question\s+)?(1|one|first|2|two|second|3|three|third)|((option|number|choice|question)\s+)?(1|one|first|2|two|second|3|three|third)\s+please)$/i;
+
+function pickBestRecognitionTranscript(
+  item: SpeechRecognitionResultLike | undefined,
+  isSingleResult: boolean,
+): string {
+  const primary = item?.[0]?.transcript?.trim() ?? "";
+  if (!primary || !isSingleResult || !item?.isFinal) {
+    return primary;
+  }
+  const altCount = typeof item.length === "number" && item.length > 1 ? item.length : 1;
+  if (altCount <= 1) {
+    return primary;
+  }
+  const cleanedPrimary = primary
+    .replace(/[!?.:,;]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!CONFUSABLE_SHORT_CHOICE_PRIMARY_RE.test(cleanedPrimary)) {
+    return primary;
+  }
+  for (let k = 1; k < altCount; k += 1) {
+    const candidate = item[k]?.transcript?.trim() ?? "";
+    if (!candidate) continue;
+    const cleanedCandidate = candidate
+      .replace(/[!?.:,;]+$/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (
+      STOP_VOICE_SESSION_RE.test(cleanedCandidate) ||
+      UNAMBIGUOUS_ECHO_CHOICE_RE.test(cleanedCandidate)
+    ) {
+      return candidate;
+    }
+  }
+  return primary;
+}
 
 function tokenizeWords(input: string): string[] {
   return input
@@ -1568,7 +1612,7 @@ const INTERIM_QUESTION_OPENER_RE =
   /^(what|what's|how|how's|when|where|will|can|could|should|is\s+it|are\s+there|tell\s+me|check|that\s+of|that\s+in|that\s+for|what\s+of|what\s+about|how\s+about|and\s+what|and\s+in|weather\s+in|weather\s+for|forecast\s+for|wait\b|hold\s+on|actually\b)/i;
 
 const TELEMETRY_READOUT_ECHO_RE =
-  /\b(degrees\s+celsius|degrees\s+fahrenheit|kilometers\s+per\s+hour|millimeters|millibars|saved\s+forecast|made\s+from\s+the\s+saved\s+numbers|without\s+ai|next,?\s+you\s+can\s+say\s+one)\b/i;
+  /\b(degrees\s+celsius|degrees\s+fahrenheit|kilometers\s+per\s+hour|millimeters|millibars|saved\s+forecast|made\s+from\s+the\s+saved\s+numbers|without\s+ai|next,?\s+you\s+can\s+say\s+one|say\s+(one|won|wan|1|two|tu|2|stop))\b/i;
 
 const AMBIGUOUS_SINGLE_WORD_INTERIM_CHOICE_RE = /^(to|too)$/i;
 
@@ -1735,10 +1779,33 @@ export function isHumanBargeInUtterance({
   return words.length >= 2 || hasQuestionOpener;
 }
 
+function expandSmallChoiceDigits(norm: string): string {
+  return norm
+    .replace(/\b1\b|\bwon\b|\bwan\b/g, "one")
+    .replace(/\b2\b|\btu\b/g, "two")
+    .replace(/\b3\b/g, "three");
+}
+
+function replyContainsBoundaryPhrase(
+  rawPhrase: string,
+  normRawReply: string,
+  normFormattedReply: string,
+  expandedReply: string,
+): boolean {
+  const norm = normalizeAlnumPhrase(rawPhrase);
+  if (!norm) return true;
+  if (normRawReply.includes(norm) || normFormattedReply.includes(norm)) {
+    return true;
+  }
+  const expandedPhrase = expandSmallChoiceDigits(norm);
+  return Boolean(expandedPhrase && expandedReply.includes(expandedPhrase));
+}
+
 /**
  * Extracts a genuine human barge-in command or question even when browser
- * `SpeechRecognition` concatenated leading speaker echo onto the front of the
- * user's voice (e.g. `"For this evening in Kampala City stop"` -> `"stop"`, or
+ * `SpeechRecognition` concatenated speaker echo onto the front or back of the
+ * user's voice (e.g. `"...or say stop to end one"` -> `"one"`,
+ * `"two gentle winds of 5"` -> `"two"`, or
  * `"For this evening in Kampala City what about Wakiso"` -> `"what about Wakiso"`).
  * Returns `null` when the transcript is speaker echo or not yet ready to cut in.
  */
@@ -1781,57 +1848,110 @@ export function extractHumanBargeInFromTranscript({
   }
 
   const rawWords = cleaned.split(/\s+/).filter(Boolean);
-  if (rawWords.length >= 3 && spokenReply.trim()) {
+  if (rawWords.length >= 2 && spokenReply.trim()) {
     const normRawReply = normalizeAlnumPhrase(spokenReply);
     const normFormattedReply = normalizeAlnumPhrase(formatTextForSpeech(spokenReply));
-    const maxTail = Math.min(10, rawWords.length - 2);
+    const expandedReply = expandSmallChoiceDigits(`${normRawReply} ${normFormattedReply}`);
 
-    // Strip leading speaker echo when followed by a fresh human question opener
-    // (e.g. "For this evening in Kampala City what about Wakiso tonight" ->
-    // "what about Wakiso tonight").
-    for (let tailLen = maxTail; tailLen >= 2; tailLen -= 1) {
-      const splitIdx = rawWords.length - tailLen;
-      const prefix = rawWords.slice(0, splitIdx).join(" ");
-      const tail = rawWords.slice(splitIdx).join(" ");
-      const tailLower = tail.toLowerCase();
-      if (!INTERIM_QUESTION_OPENER_RE.test(tailLower)) continue;
-      if (!isFinal && tailLen < 3) continue;
-      if (!isEchoOfSpokenReply(prefix, spokenReply)) continue;
-      const boundaryPair = normalizeAlnumPhrase(`${rawWords[splitIdx - 1]} ${rawWords[splitIdx]}`);
-      if (
-        boundaryPair &&
-        (normRawReply.includes(boundaryPair) || normFormattedReply.includes(boundaryPair))
-      ) {
-        continue;
+    if (rawWords.length >= 3) {
+      const maxQuestionTail = Math.min(10, rawWords.length - 2);
+      // Strip leading speaker echo when followed by a fresh human question opener
+      // (e.g. "For this evening in Kampala City what about Wakiso tonight" ->
+      // "what about Wakiso tonight").
+      for (let tailLen = maxQuestionTail; tailLen >= 2; tailLen -= 1) {
+        const splitIdx = rawWords.length - tailLen;
+        const prefix = rawWords.slice(0, splitIdx).join(" ");
+        const tail = rawWords.slice(splitIdx).join(" ");
+        const tailLower = tail.toLowerCase();
+        if (!INTERIM_QUESTION_OPENER_RE.test(tailLower)) continue;
+        if (!isFinal && tailLen < 3) continue;
+        if (
+          !isVerbatimOrPartialSubstringOfReply(prefix, spokenReply) &&
+          !isEchoOfSpokenReply(prefix, spokenReply)
+        ) {
+          continue;
+        }
+        if (
+          replyContainsBoundaryPhrase(
+            `${rawWords[splitIdx - 1]} ${rawWords[splitIdx]}`,
+            normRawReply,
+            normFormattedReply,
+            expandedReply,
+          )
+        ) {
+          continue;
+        }
+        if (isEchoOfSpokenReply(tail, spokenReply)) continue;
+        if (TELEMETRY_READOUT_ECHO_RE.test(tailLower)) continue;
+        return tail;
       }
-      if (isEchoOfSpokenReply(tail, spokenReply)) continue;
-      if (TELEMETRY_READOUT_ECHO_RE.test(tailLower)) continue;
-      return tail;
     }
 
-    // Strip leading speaker echo before a trailing stop, pause, or explicit choice
-    // ("... stop", "... wait", "... hold on", "... option two").
-    for (let tailLen = Math.min(3, maxTail); tailLen >= 1; tailLen -= 1) {
+    // Strip leading speaker echo before a trailing stop, pause, or unambiguous choice
+    // ("... stop", "... wait", "... or say stop to end one", "tomorrow two").
+    const maxCommandTail = Math.min(3, rawWords.length - 1);
+    for (let tailLen = maxCommandTail; tailLen >= 1; tailLen -= 1) {
       const splitIdx = rawWords.length - tailLen;
       const prefix = rawWords.slice(0, splitIdx).join(" ");
       const tail = rawWords.slice(splitIdx).join(" ");
       const tailLower = tail.toLowerCase();
       const isStopOrPause =
         STOP_VOICE_SESSION_RE.test(tailLower) || PAUSE_OR_WAIT_CUT_IN_RE.test(tailLower);
-      const isExplicitMultiWordChoice =
-        tailLen >= 2 &&
-        /^(option|number|choice)\s+(one|two|three|1|2|3)$/i.test(tailLower) &&
+      const isUnambiguousChoice =
+        (tailLen >= 2 || isFinal) &&
+        UNAMBIGUOUS_ECHO_CHOICE_RE.test(tailLower) &&
         isHandsFreeCutInCommand(tail, followUps);
-      if (!isStopOrPause && !isExplicitMultiWordChoice) continue;
-      if (!isEchoOfSpokenReply(prefix, spokenReply)) continue;
-      const boundaryPhrase = normalizeAlnumPhrase(`${rawWords[splitIdx - 1]} ${tail}`);
+      if (!isStopOrPause && !isUnambiguousChoice) continue;
       if (
-        boundaryPhrase &&
-        (normRawReply.includes(boundaryPhrase) || normFormattedReply.includes(boundaryPhrase))
+        !isVerbatimOrPartialSubstringOfReply(prefix, spokenReply) &&
+        !isEchoOfSpokenReply(prefix, spokenReply)
+      ) {
+        continue;
+      }
+      if (
+        replyContainsBoundaryPhrase(
+          `${rawWords[splitIdx - 1]} ${tail}`,
+          normRawReply,
+          normFormattedReply,
+          expandedReply,
+        )
       ) {
         continue;
       }
       return tail;
+    }
+
+    // Strip trailing speaker echo when the user said an unambiguous choice word
+    // right as the speaker kept reading ("two gentle winds of 5 to 7" -> "two").
+    if (isFinal && rawWords.length >= 3) {
+      const maxHead = Math.min(2, rawWords.length - 2);
+      for (let headLen = maxHead; headLen >= 1; headLen -= 1) {
+        const head = rawWords.slice(0, headLen).join(" ");
+        const suffix = rawWords.slice(headLen).join(" ");
+        if (
+          !UNAMBIGUOUS_ECHO_CHOICE_RE.test(head) ||
+          !isHandsFreeCutInCommand(head, followUps)
+        ) {
+          continue;
+        }
+        if (
+          !isVerbatimOrPartialSubstringOfReply(suffix, spokenReply) &&
+          !isEchoOfSpokenReply(suffix, spokenReply)
+        ) {
+          continue;
+        }
+        if (
+          replyContainsBoundaryPhrase(
+            `${head} ${rawWords[headLen]}`,
+            normRawReply,
+            normFormattedReply,
+            expandedReply,
+          )
+        ) {
+          continue;
+        }
+        return head;
+      }
     }
   }
 
@@ -1885,7 +2005,7 @@ export function isEchoOfSpokenReply(heard: string, spokenReply: string): boolean
   if (isVerbatimOrPartialSubstringOfReply(heard, spokenReply)) {
     return true;
   }
-  const allHeardWords = tokenizeWords(heard.toLowerCase());
+  const allHeardWords = tokenizeWords(expandSmallChoiceDigits(heard.toLowerCase()));
   if (allHeardWords.length === 0) return true;
   const contentWords = allHeardWords.filter((word) => !ECHO_FILLER_WORDS.has(word));
   // The speaker says "24 degrees Celsius" or "twenty four" where the text has
@@ -2498,7 +2618,19 @@ export function speakAdvisorReply({
       } catch {
         clearFirstAudioTimer();
         const hadStarted = pcmSession.hasStartedPlayback();
-        pcmSession.abort();
+        if (hadStarted) {
+          // Part of the reply already reached the speaker. Play out the
+          // buffered audio instead of cutting it off mid sentence. The
+          // partial clip is deliberately never cached: an incomplete clip
+          // must never replay later as if it were the whole reply.
+          try {
+            await pcmSession.finish();
+          } catch {
+            pcmSession.abort();
+          }
+        } else {
+          pcmSession.abort();
+        }
         if (generation !== speakGeneration) return;
         controller.abort();
         releaseActiveAudio();
@@ -2509,15 +2641,19 @@ export function speakAdvisorReply({
             // Ignore cancel errors
           }
         }
-        const fellBack =
-          !hadStarted && canFallbackToBrowser
-            ? speakWithBrowserVoice({
-                text: cleaned,
-                language,
-                generation,
-                onEnd: notifyFinished,
-              })
-            : false;
+        if (hadStarted) {
+          console.warn("[voice] partial reply played out after the stream broke");
+          notifyFinished();
+          return;
+        }
+        const fellBack = canFallbackToBrowser
+          ? speakWithBrowserVoice({
+              text: cleaned,
+              language,
+              generation,
+              onEnd: notifyFinished,
+            })
+          : false;
         if (fellBack) {
           onStateChange?.("playing");
         } else {

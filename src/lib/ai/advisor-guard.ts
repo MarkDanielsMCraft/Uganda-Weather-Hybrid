@@ -861,7 +861,7 @@ function writeTimestamps(timestamps: number[]): void {
   }
 }
 
-/** Enforces client-side cooldown (2s), burst limit (8/min), and daily cap
+/** Enforces client-side cooldown (800 ms), burst limit (8/min), and daily cap
     (60/day) before spending Firebase AI Logic quota. */
 export function checkAndRecordAdvisorRateLimit(now = Date.now()): RateLimitResult {
   const recent = readTimestamps(now);
