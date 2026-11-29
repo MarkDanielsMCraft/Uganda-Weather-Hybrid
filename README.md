@@ -22,7 +22,7 @@
 
 ![The live app showing the Kampala forecast and the Weather Safety Advisor answering a farming question](public/screenshots/hybrid-advisor-live.png)
 
-This is the Hybrid AI edition, live at [hybrid.uganda-weather.com](https://hybrid.uganda-weather.com). It is kept separate from the main site, `uganda-weather.com`.
+This is the Hybrid AI edition, live at [hybrid.uganda-weather.com](https://hybrid.uganda-weather.com). It deploys separately from the main site, `uganda-weather.com`, which runs the same code without Firebase AI configured.
 
 Tip. GitHub opens links in the same tab. Hold Cmd (Mac) or Ctrl (Windows) while clicking to open one in a new tab.
 
@@ -55,6 +55,23 @@ An app that only works online, only in English, and only on expensive phones sto
 | :---: | :---: | :---: |
 | ![The advisor switched to Offline, answering from the saved forecast with a Wait verdict](public/screenshots/hybrid-advisor-offline-toggle.png) | ![The app in Luganda with a Luganda safety answer](public/screenshots/hybrid-advisor-luganda.png) | ![The lite page on a phone with the forecast, the share buttons, and the reading switches](public/screenshots/lite-feature-phone.png) |
 | Switch to Offline from the button at the top of the advisor. Even without an on device AI model, you get an answer, marked Saved forecast. | Ask in Luganda and get an answer in Luganda, with a button to hear it read aloud. | A light page for basic phones, with voice reading, SMS and WhatsApp sharing, and big text. |
+
+## Accessibility
+
+Built for people the usual weather app leaves out, on the phones they already carry, iPhone and Android alike.
+
+- **People who cannot read listen instead.** Every answer and forecast reads aloud in English or Luganda with one tap. Online the voice is natural neural speech; offline the app falls back to the best voice already installed on the phone.
+- **People who are deaf or hard of hearing read the verdict.** Every weather answer carries a Go, Caution, or Wait pill that reads at a glance.
+- **People with low vision get large text and high contrast switches** that stay on across pages.
+- **People on basic phones get the low data `/lite` page,** working down to 240 by 320 pixels, with SMS sharing to neighbours.
+- **People on old phones are supported,** back to the Safari 15 era on iPhone and entry level Android. Field tested on an iPhone 7 in Uganda.
+
+## Privacy
+
+- **No accounts.** Nothing to sign up for, no profiles, nothing to leak.
+- **Questions are scrubbed on your phone.** Phone numbers, email addresses, and national ID numbers are removed before anything leaves for the cloud. Answers computed on your device never leave it at all.
+- **Photos lose their hidden details before upload.** GPS and camera metadata are stripped on device, and the app checks the photo is recent and from your area.
+- **Little is kept.** The only records linked to a visitor are storm alert tokens in the native apps, optional email addresses in feedback reports, and short lived voice clips. The in app Privacy page describes each one.
 
 ## How it works
 
@@ -154,7 +171,7 @@ The summary used when no AI can answer is in `src/lib/ai/offline-briefing.ts`. T
 
 ## What existed before, and what I built for the hackathon
 
-Uganda Weather existed before November 11, 2026, as a free public weather site (`uganda-weather.com`, first released in July 2026) and app wrapper for all 152 districts, with towns, villages, lakes, parks, mountains, airport weather, and English and Luganda screens. Public usage note: the live site has no user accounts, sign ups, or paid tiers, and serves early organic public visitors looking up Ugandan district forecasts (cookieless Vercel Web Analytics only, with zero personal user records). That existing weather foundation is what keeps the advisor honest. It answers from real Ugandan forecasts and known local dangers.
+Uganda Weather existed before November 11, 2026, as a free public weather site (`uganda-weather.com`, first released in July 2026) and app wrapper for all 152 districts, with towns, villages, lakes, parks, mountains, airport weather, and English and Luganda screens. Public usage note: the live site has no user accounts, sign ups, or paid tiers, and serves early organic public visitors looking up Ugandan district forecasts. Traffic measurement is cookieless aggregate telemetry, with optional usage analytics that load only after a visitor accepts them. The only records linked to a visitor are storm alert tokens in the native apps, optional email addresses in feedback reports, and short lived voice clips. The in app Privacy page describes each one. That existing weather foundation is what keeps the advisor honest. It answers from real Ugandan forecasts and known local dangers.
 
 Between November 11 and 30, 2026, I built
 
