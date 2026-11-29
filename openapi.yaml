@@ -4,7 +4,8 @@ info:
   version: 1.0.0
   description: |
     REST API for Uganda Weather: district level weather, forecasts, alerts,
-    air quality, marine, and agriculture advisories for Uganda.
+    air quality, marine, agriculture advisories, place search, radar frames,
+    and batched weather lookups for Uganda.
 
     Rate limits: each route allows 240 requests per minute per client
     address by default (set with API_RATE_LIMIT_PER_MINUTE). Limits are
@@ -43,6 +44,10 @@ tags:
     description: Lake Victoria marine conditions
   - name: Agriculture
     description: Agriculture advisories
+  - name: Locations
+    description: Village, parish, town, and district search
+  - name: Radar
+    description: Precipitation radar frames
 
 paths:
   /districts:
@@ -241,6 +246,157 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AgricultureResponse'
+
+  /locations/search:
+    get:
+      tags: [Locations]
+      summary: Search villages, parishes, towns, and districts
+      operationId: searchLocations
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Matching places with coordinates
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocationSearchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /locations/reverse:
+    get:
+      tags: [Locations]
+      summary: Reverse geocode a coordinate to the nearest place
+      operationId: reverseLocation
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -4
+            maximum: 5
+        - name: lon
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: 29
+            maximum: 36
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Nearest known place
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReverseLocationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /radar/frames:
+    get:
+      tags: [Radar]
+      summary: Precipitation radar frame list
+      operationId: getRadarFrames
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Radar tile host with past and nowcast frames
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RadarFramesResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /weather/points:
+    get:
+      tags: [Weather]
+      summary: Batched current weather for parks or mountain peaks
+      operationId: getWeatherPoints
+      parameters:
+        - name: set
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [parks, mountains]
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Current conditions per point in the set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PointsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /weather/metar:
+    get:
+      tags: [Weather]
+      summary: Live METAR reports for Uganda airports
+      operationId: getMetar
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Aviation weather reports from NOAA
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetarResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /weather/chips:
+    get:
+      tags: [Weather]
+      summary: Batched weather for the district chip strip
+      operationId: getWeatherChips
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Compact conditions per chip district
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChipsResponse'
+
+  /weather/averages:
+    get:
+      tags: [Weather]
+      summary: Typical weather for this date in a district
+      operationId: getWeatherAverages
+      parameters:
+        - $ref: '#/components/parameters/DistrictQuery'
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: Historical normal from Visual Crossing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AveragesResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
 components:
   parameters:
@@ -541,5 +697,185 @@ components:
               type: array
               items:
                 type: string
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    PlaceSummary:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        label:
+          type: string
+        lat:
+          type: number
+        lon:
+          type: number
+        parentDistrictSlug:
+          type: string
+
+    LocationSearchResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            results:
+              type: array
+              items:
+                $ref: '#/components/schemas/PlaceSummary'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    ReverseLocationResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            place:
+              $ref: '#/components/schemas/PlaceSummary'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    RadarFramesResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            host:
+              type: string
+            radar:
+              type: object
+              properties:
+                past:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      time:
+                        type: integer
+                      path:
+                        type: string
+                nowcast:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      time:
+                        type: integer
+                      path:
+                        type: string
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    PointsResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            points:
+              type: array
+              items:
+                type: object
+                properties:
+                  key:
+                    type: string
+                  name:
+                    type: string
+                  tempC:
+                    type: number
+                  conditionText:
+                    type: string
+                  icon:
+                    type: string
+                  theme:
+                    type: string
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    MetarResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            reports:
+              type: array
+              items:
+                type: object
+                properties:
+                  icaoId:
+                    type: string
+                  name:
+                    type: string
+                  rawOb:
+                    type: string
+                  reportTime:
+                    type: string
+                    format: date-time
+                  tempC:
+                    type: number
+                  dewpointC:
+                    type: number
+                  windDirDeg:
+                    type: number
+                  windSpeedKt:
+                    type: number
+                  visibility:
+                    type: string
+                  altimeterHpa:
+                    type: number
+                  flightCategory:
+                    type: string
+                  clouds:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        cover:
+                          type: string
+                        base:
+                          type: number
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    ChipsResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            chips:
+              type: array
+              items:
+                type: object
+                properties:
+                  slug:
+                    type: string
+                  tempC:
+                    type: number
+                  icon:
+                    type: string
+                  theme:
+                    type: string
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    AveragesResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            average:
+              type: object
+              properties:
+                normalHigh:
+                  type: number
         meta:
           $ref: '#/components/schemas/Meta'
