@@ -87,8 +87,8 @@ importers:
         specifier: ^8.6.2
         version: 8.6.2(supports-color@8.1.1)
       '@capacitor/ios':
-        specifier: ^7.6.9
-        version: 7.6.10(@capacitor/core@7.6.10)
+        specifier: ^7.6.11
+        version: 7.6.11(@capacitor/core@7.6.10)
       '@eslint/eslintrc':
         specifier: ^3.3.7
         version: 3.3.7(supports-color@8.1.1)
@@ -244,8 +244,8 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=7.0.0'
 
-  '@capacitor/ios@7.6.10':
-    resolution: {integrity: sha512-iDXt6n6+tQq6fLMgdVNwT7dtgyqGSpGmPx1AGrUJq3YxOqpzqqtY4v4phqhys9PxPSrVyxnWGAL+SEsAHtZLkQ==}
+  '@capacitor/ios@7.6.11':
+    resolution: {integrity: sha512-VAXzFv5PtvRHLblVaLr2uQnPKEd/YPxsmy/jgDpCld6N0OLY9NhBGT9V1IxQxqUjT54DvyhKuKzz/1shtEoRXQ==}
     peerDependencies:
       '@capacitor/core': ^7.6.0
 
@@ -2077,6 +2077,11 @@ packages:
 
   ajv-formats@2.1.1:
     resolution: {integrity: sha512-Wx0Kx52hxE7C18hkMEggYlEifqWZtYaRgouJor+WMdPnQyEK13vgEWyVNup7SoeeoLMsr4kf5h6dOW11I15MUA==}
+    peerDependencies:
+      ajv: ^8.0.0
+    peerDependenciesMeta:
+      ajv:
+        optional: true
 
   ajv-keywords@5.1.0:
     resolution: {integrity: sha512-YCS/JNFAUyr5vAuhk1DWm1CBxRHW9LbJ2ozWeemrIqpbsqKjHVxYPyi5GC0rjZIT5JxJ3virVTS8wk4i/Z+krw==}
@@ -4308,7 +4313,7 @@ snapshots:
       '@capacitor/core': 7.6.10
       '@capacitor/synapse': 1.0.4
 
-  '@capacitor/ios@7.6.10(@capacitor/core@7.6.10)':
+  '@capacitor/ios@7.6.11(@capacitor/core@7.6.10)':
     dependencies:
       '@capacitor/core': 7.6.10
 
