@@ -62,7 +62,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@capacitor/android": "^7.6.9",
+    "@capacitor/android": "^7.6.11",
     "@capacitor/cli": "^8.6.2",
     "@capacitor/ios": "^7.6.9",
     "@eslint/eslintrc": "^3.3.7",
